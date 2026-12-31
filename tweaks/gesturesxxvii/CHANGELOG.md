@@ -3,6 +3,19 @@
 All notable changes to `gesturesxxvii` are recorded here. Versions use the same version string
 as `package.json` and are compared by jinsb with `NSNumericSearch`.
 
+## 0.1.1-alpha - 2026-12-31
+
+### Fixed
+
+- Indicator pill no longer turns into a pointed "American football" shape: `cornerRadius` is
+  `min(width, height) / 2` instead of `height / 2`, the frame is clamped to the scene, and tiny
+  displays scale the pill uniformly without transforms.
+- Safe-area insets are aggregated across scene windows (array or `{top, bottom}` forms) with
+  Dynamic Island / home-indicator fallbacks when a phone reports zero/missing insets.
+- Added guarded system contexts (lock screen, Control Center, presented modal sheets, keyboard /
+  text entry) checked at touch-down and commit so edge gestures ignore accidental triggers while
+  shell surfaces and foreground apps keep the broader routing.
+
 ## 0.1.0-alpha - 2026-12-30
 
 First public alpha. Not yet verified on a physical device; see `README.md` → Verification.

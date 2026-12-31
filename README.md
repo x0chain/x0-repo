@@ -1,6 +1,6 @@
-# x0 repo
+﻿# x0 repo
 
-A [jinsb](https://github.com/34306/jinsb) tweak source for iOS 27.0–27.2.1, plus the tooling
+A [jinsb](https://github.com/34306/jinsb) tweak source for iOS 27.0вЂ“27.2.1, plus the tooling
 that keeps it honest: schema validation, deterministic packaging, checksums, archive
 verification and CI.
 
@@ -12,14 +12,14 @@ The repository root is laid out like a jinsb source folder (`source.json`, `twea
 | Source name | x0 repo |
 | Hosted index | `source/` (served at `https://<owner>.github.io/x0-repo/source/`) |
 | Index file | `source/repo.json` |
-| Tweaks | [`gesturesxxvii`](tweaks/gesturesxxvii/README.md) `0.1.0-alpha` |
+| Tweaks | [`gesturesxxvii`](tweaks/gesturesxxvii/README.md) `0.1.1-alpha` |
 | License | MIT |
 
 ## Tweaks
 
 | Tweak | ID | Version | What it is |
 |---|---|---|---|
-| [gesturesxxvii](tweaks/gesturesxxvii/README.md) | `com.x0.gesturesxxvii` | `0.1.0-alpha` | Android-style left/right edge swipe gestures: core-shell pan detection, passive edge-pill indicator, and an app-bridge that is honest about only being able to act at the SpringBoard level. |
+| [gesturesxxvii](tweaks/gesturesxxvii/README.md) | `com.x0.gesturesxxvii` | `0.1.1-alpha` | Android-style left/right edge swipe gestures: core-shell pan detection, passive edge-pill indicator, and an app-bridge that is honest about only being able to act at the SpringBoard level. |
 
 **Status:** `gesturesxxvii` is an alpha and has **not** been run on a physical iPhone yet.
 Its logic is covered by a mock-jinsb test suite and every selector it uses is guarded and
@@ -37,7 +37,7 @@ documented; see the tweak README and [`docs/verification-matrix.md`](docs/verifi
    `Smart back` with the app-bridge in `All apps except exclusions`.
 
 The hosted package file can also be addressed directly if your jinsb build lets you install
-from a package URL: `source/packages/com.x0.gesturesxxvii-0.1.0-alpha.json`.
+from a package URL: `source/packages/com.x0.gesturesxxvii-0.1.1-alpha.json`.
 
 **Don't want the app-bridge at all?** Set **In foreground apps** (`bridge_mode`) to **Off**.
 Gesture handling then applies only to SpringBoard's own surfaces (core-shell). See
@@ -176,12 +176,12 @@ remote operations below are the remaining manual steps:
 ```sh
 git remote add origin https://github.com/<owner>/x0-repo.git
 git push -u origin main
-git push origin v0.1.0-alpha
+git push origin v0.1.1-alpha
 ```
 
 1. Create the empty GitHub repository `<owner>/x0-repo` (public).
 2. Push `main` and the tag as above.
-3. Repository **Settings → Pages → Build and deployment**: Source **Deploy from a branch**,
+3. Repository **Settings в†’ Pages в†’ Build and deployment**: Source **Deploy from a branch**,
    Branch **main**, folder **/ (root)**. The `.nojekyll` files at the root and in `source/`
    make Pages serve the files verbatim.
 4. The source URL for jinsb is `https://<owner>.github.io/x0-repo/source/`; the index is
@@ -201,4 +201,4 @@ has been verified (mock tests, repository checks) and what still requires a phys
 
 ## License
 
-[MIT](LICENSE) © 2026 x0
+[MIT](LICENSE) В© 2026 x0

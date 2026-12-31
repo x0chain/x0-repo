@@ -50,7 +50,7 @@ Status legend:
 ## 2. Tweak logic — mock jinsb bridge
 
 Run with `bun tests/run_tweak_tests.mjs` (Node 20+ also works; CI uses Node 22). Result:
-**22 passed, 0 failed**. The harness (`tests/tweak_harness.mjs`) emulates jinsb's exposed API
+**27 passed, 0 failed**. The harness (`tests/tweak_harness.mjs`) emulates jinsb's exposed API
 (`cls`, `hook`, `every`, `pref`, `onPrefs`, `onSwitch`, `whenGone`, `log`, remote proxies with
 bound `call`), the UIKit/SpringBoard classes the script touches, `sendEvent:` dispatch, the
 `whenGone` deadman, scene switching and resizing.
@@ -77,6 +77,9 @@ bound `call`), the UIKit/SpringBoard classes the script touches, `sendEvent:` di
 | T18 | Events on windows that are not ours pass straight through the hook untouched; `orig()` result is returned | Verified (mock) |
 | T19 | Deadman `whenGone`: every overlay window (strips + visible indicator) is hidden | Verified (mock) |
 | T20 | Geometry: resize re-layouts strips, mid-gesture resize aborts, scene switch re-attaches the same windows with `setWindowScene:`, no scene yet → retry and no overlay left without a scene | Verified (mock) |
+| T21 | Indicator pill uses `cornerRadius = min(w, h) / 2` (15 pt for 30×42), uniform aspect ratio and screen clamping on tiny displays | Verified (mock) |
+| T22 | Zero/missing safe-area insets fall back to Dynamic Island portrait (59/34) and landscape (21 bottom) insets; insets aggregate as max across scene windows | Verified (mock) |
+| T23 | Guarded contexts (lock screen, Control Center, modal sheet, keyboard) ignore gestures at touch-down and commit; unlocked shell + foreground apps keep routing | Verified (mock) |
 
 Syntax check: `validate.py` runs `node --check tweaks/gesturesxxvii/tweak.js` when Node is
 present (CI); locally the script was loaded and executed by the harness under Bun 1.4.5.
@@ -97,6 +100,7 @@ present (CI); locally the script was loaded and executed by the harness under Bu
 | D9 | Teardown on respring, jinsb background/kill, uninstall, and the `whenGone` deadman (4 s) with real windows | Mock covers the calls; lifecycle is SpringBoard-driven | Toggle the tweak, respring with the overlay visible, force-quit jinsb |
 | D10 | Duo: switching between inner/outer display re-attaches the strips without leaving a window on the inactive display | Needs a Duo | Rotate / switch displays and repeat the edge drag |
 | D11 | iOS 27.0, 27.1 and 27.2.1 specifically | Only one simulator/OS combination was used for selector research | Repeat D1–D7 and note the exact iOS build |
+| D12 | Guard probe selectors/semantics on iOS 27.0.1 arm64e (SBLockScreenManager, SBControlCenterController, SBKeyboardFocusController, SpringBoard modal probes) | Device-only private API availability through jinsb | Trigger/test an edge swipe on lock screen, Control Center, modal sheet and keyboard; export `[gesturesxxvii]` logs + screenshot if any guard fails open |
 
 ## 4. Commands run for this matrix
 
@@ -112,7 +116,7 @@ python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
 Expected highlights: `validate: OK ... node --check: skipped` (no Node locally),
-`verify: OK (1 archive(s))` with `safe_mode=false`, `22 passed, 0 failed`, `Ran 30 tests ... OK`.
+`verify: OK (1 archive(s))` with `safe_mode=false`, `27 passed, 0 failed`, `Ran 30 tests ... OK`.
 The exact output of this local run is summarised below.
 
 ```text
@@ -124,7 +128,7 @@ package:   dist/gesturesxxvii-0.1.0-alpha.tar.gz (57855 bytes, sha256 65d21355df
 validate: OK [inputs + source/] - gesturesxxvii 0.1.0-alpha; node --check: skipped
 verify: com.x0.gesturesxxvii 0.1.0-alpha: dist/gesturesxxvii-0.1.0-alpha.tar.gz (sha256 65d21355df90617d..., 8 files, safe_mode=false)
 verify: OK (1 archive(s))
-22 passed, 0 failed, 22 total
+27 passed, 0 failed, 27 total
 Ran 30 tests ... OK
 ```
 

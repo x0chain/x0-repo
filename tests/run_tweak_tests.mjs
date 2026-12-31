@@ -1,4 +1,4 @@
-// Logic tests for tweaks/gesturesxxvii/tweak.js against the mock jinsb bridge in tweak_harness.mjs.
+﻿// Logic tests for tweaks/gesturesxxvii/tweak.js against the mock jinsb bridge in tweak_harness.mjs.
 // Run with: node tests/run_tweak_tests.mjs   (or bun tests/run_tweak_tests.mjs)
 
 import assert from "node:assert/strict";
@@ -75,7 +75,8 @@ test("startup creates two strips and a passive indicator, registers deadman, ins
   assert.equal(pill.__props.superview, ind);
   assert.equal(pill.__props.textAlignment, 1);
   assert.equal(pill.__props.clipsToBounds, true);
-  assert.equal(pill.__props.cornerRadius, 21);
+  assert.equal(pill.__props.cornerRadius, 15, "capsule radius must be half the shorter side (not height/2)");
+  assert.deepEqual(pill.__props.frame.slice(2), [30, 42]);
   assert.equal(pill.__props.textColor.__props.color, "white");
   assert.equal(pill.__props.backgroundColor.__props.color, "systemBlue");
   assert.equal(pill.__props.font.__props.font, "bold18");
@@ -91,7 +92,7 @@ test("startup creates two strips and a passive indicator, registers deadman, ins
   assert.equal(typeof h.state.hooks["UIWindow sendEvent:"], "function");
   assert.equal(h.state.timers.filter((t) => t.repeat).length, 1, "one maintenance timer");
   approx(h.state.timers[0].seconds, 1.0);
-  assert.ok(h.logs.some((l) => l.includes("v0.1.0-alpha starting")));
+  assert.ok(h.logs.some((l) => l.includes("v0.1.1-alpha starting")));
   assert.ok(h.logs.some((l) => l.includes("ready: left=on right=on width=16pt action=back bridge=all")));
 });
 
@@ -815,6 +816,129 @@ test("geometry changes: resize re-layouts, mid-gesture resize aborts, scene swit
   h.tickTimer();
   assert.equal(left.__props.hidden, false);
   assert.equal(left.__props.windowScene, cover);
+});
+
+// ---------------------------------------------------------------------------------------------
+// 17-19. Geometry regressions: capsule radius, frame clamping, safe-area fallback
+// ---------------------------------------------------------------------------------------------
+
+test("indicator pill keeps a true capsule radius and clamps inside tiny displays", () => {
+  const h = createHarness();
+  const left = h.stripWindow("left");
+  const pill = h.pill();
+  assert.equal(pill.__props.cornerRadius, 15);
+
+  // A very narrow/short scene still produces a uniform, screen-clamped pill.
+  h.resizeScene("cover", { w: 28, h: 80, safeTop: 0, safeBottom: 0 });
+  h.setPref("top_margin", 0);
+  h.setPref("bottom_margin", 0);
+  h.tickTimer();
+  h.touch(left, 0, 2, 20);
+  h.advance(50);
+  h.touch(left, 1, 20, 20);
+  const frame = pill.__props.frame;
+  assert.ok(frame[0] >= 0 && frame[1] >= 0, `pill origin must stay on-screen: ${frame}`);
+  assert.ok(frame[0] + frame[2] <= 28, `pill must fit scene width: ${frame}`);
+  assert.ok(frame[1] + frame[3] <= 80, `pill must fit scene height: ${frame}`);
+  const ratio = frame[2] / frame[3];
+  assert.ok(Math.abs(ratio - 30 / 42) < 0.06, `pill aspect ratio must stay uniform, got ${ratio}`);
+  approx(pill.__props.cornerRadius, Math.min(frame[2], frame[3]) / 2, 1e-6);
+  assert.ok(pill.__props.cornerRadius <= Math.min(frame[2], frame[3]) / 2);
+});
+
+test("zero/missing safe-area insets fall back to Dynamic Island iPhone insets", () => {
+  const h = createHarness({ prefs: { top_margin: 24, bottom_margin: 12 } });
+  const left = h.stripWindow("left");
+
+  h.resizeScene("cover", { w: 390, h: 844, safeTop: 0, safeBottom: 0 });
+  h.tickTimer();
+  assert.equal(left.__props.frame[1], 59, "portrait top falls back to Dynamic Island inset");
+  assert.equal(left.__props.frame[3], 844 - 59 - 34, "portrait bottom falls back to home-indicator inset");
+
+  h.resizeScene("cover", { w: 844, h: 390, safeTop: 0, safeBottom: 0 });
+  h.tickTimer();
+  assert.equal(left.__props.frame[1], 24, "landscape top stays at configured margin");
+  assert.equal(left.__props.frame[3], 390 - 24 - 21, "landscape bottom falls back to 21 pt");
+});
+
+test("safe-area insets are aggregated across scene windows rather than taking the first", () => {
+  const h = createHarness();
+  const left = h.stripWindow("left");
+  const scene = h.currentScene();
+  // Add a second non-overlay window with larger insets; sceneBounds uses max across windows.
+  const extra = {
+    __h: {},
+    __cls: "SBWindow",
+    __props: { frame: [0, 0, 390, 844] },
+    call(sel) {
+      if (sel === "tag") return 999;
+      if (sel === "bounds") return [0, 0, 390, 844];
+      if (sel === "safeAreaInsets") return [62, 0, 34, 0];
+      if (sel === "respondsToSelector:") return arguments[1] === "tag" || arguments[1] === "bounds" || arguments[1] === "safeAreaInsets" || arguments[1] === "respondsToSelector:";
+      throw new Error("unexpected " + sel);
+    },
+  };
+  scene.__methods.windows = () => [scene.__props.mainWindow, extra];
+  h.resizeScene("cover", { w: 390, h: 844, safeTop: 40, safeBottom: 20 });
+  h.setPref("top_margin", 24);
+  h.setPref("bottom_margin", 12);
+  h.tickTimer();
+  assert.equal(left.__props.frame[1], 62);
+  assert.equal(left.__props.frame[3], 844 - 62 - 34);
+});
+
+// ---------------------------------------------------------------------------------------------
+// 20-21. Context guards and broader routing
+// ---------------------------------------------------------------------------------------------
+
+test("guarded contexts ignore edge gestures (lock screen, Control Center, keyboard, modal sheet)", () => {
+  const cases = [
+    [{ locked: true }, "lock screen", "setLocked"],
+    [{ controlCenterOpen: true }, "Control Center", "setControlCenterOpen"],
+    [{ keyboardVisible: true }, "keyboard / text entry", "setKeyboardVisible"],
+    [{ modalSheetOpen: true }, "modal sheet", "setModalSheetOpen"],
+  ];
+  for (const [options, needle] of cases) {
+    const h = createHarness(options);
+    const left = h.stripWindow("left");
+    pan(h, "left");
+    assert.equal(h.actions.length, 0, `${needle} must not trigger an action`);
+    assert.equal(h.indicatorWindow().__props.hidden, true, `${needle} must not show the indicator`);
+    assert.ok(h.logs.some((l) => l.includes("gesture ignored: guarded context: " + needle)),
+      `expected guard log for ${needle}, got: ${h.logs.join(" | ")}`);
+  }
+
+  // Guard state appearing mid-gesture cancels the action at commit time too.
+  const h = createHarness();
+  const left = h.stripWindow("left");
+  h.touch(left, 0, 2, 300);
+  h.advance(100);
+  h.touch(left, 1, 50, 300);
+  assert.equal(h.indicatorWindow().__props.hidden, false);
+  h.setLocked(true);
+  h.advance(100);
+  h.touch(left, 3, 50, 300);
+  assert.equal(h.actions.length, 0);
+  assert.ok(h.logs.some((l) => l.includes("guarded")));
+
+  // Clearing the guard restores normal routing.
+  h.clearActions(); h.clearLogs();
+  h.setLocked(false);
+  pan(h, "left");
+  assert.equal(h.actions.length, 1);
+});
+
+test("unlocked foreground apps and shell surfaces are both routed, guards do not leak", () => {
+  const h = createHarness({ fgBundleID: "com.example.app" });
+  pan(h, "left");
+  assert.equal(h.actions.length, 1);
+  assert.ok(h.logs.some((l) => l.includes("surface=app com.example.app (app-bridge allow)")));
+
+  h.clearActions(); h.clearLogs();
+  h.setForeground(null);
+  pan(h, "left");
+  assert.equal(h.actions.length, 1);
+  assert.ok(h.logs.some((l) => l.includes("surface=SpringBoard")));
 });
 
 // ---------------------------------------------------------------------------------------------

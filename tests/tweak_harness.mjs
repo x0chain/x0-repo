@@ -55,6 +55,9 @@ export function createHarness(options = {}) {
       SBMainSwitcherViewController: true,
       SBAppLayout: true,
       SBUIController: options.sbuiController === true,
+      SBLockScreenManager: true,
+      SBControlCenterController: true,
+      SBKeyboardFocusController: true,
     },
     selectorEnabled: {
       "_simulateHomeButtonPressWithCompletion:": options.homeCompletion !== false,
@@ -64,6 +67,10 @@ export function createHarness(options = {}) {
     },
     fgBundleID: options.fgBundleID ?? null,
     switcherOpen: options.switcherOpen === true,
+    locked: options.locked === true,
+    controlCenterOpen: options.controlCenterOpen === true,
+    keyboardVisible: options.keyboardVisible === true,
+    modalSheetOpen: options.modalSheetOpen === true,
     scenes: {},
     currentSceneKey: "cover",
     scriptActive: true,
@@ -269,6 +276,11 @@ export function createHarness(options = {}) {
       state.actions.push({ type: "home-classic" });
     },
     _accessibilityFrontMostApplication: () => fgAppProxy(),
+    // Optional guarded-context probes (present on modern SpringBoard builds, harmless when off).
+    _isShowingModalSheet: () => state.modalSheetOpen,
+    isShowingModalSheet: () => state.modalSheetOpen,
+    _isKeyboardVisible: () => state.keyboardVisible,
+    isKeyboardVisible: () => state.keyboardVisible,
   }, {});
 
   const fgAppProxy = () => makeRemote("SBApplication", {
@@ -337,6 +349,39 @@ export function createHarness(options = {}) {
 
   registerClass("SBAppLayout", {
     homeScreenAppLayout: () => homeLayout,
+  });
+
+  // ---- Guarded system contexts ---------------------------------------------------------------
+
+  const lockScreenManager = makeRemote("SBLockScreenManager", {
+    isLockScreenShowing: () => state.locked,
+    isUILocked: () => state.locked,
+    isLocked: () => state.locked,
+  }, {});
+  registerClass("SBLockScreenManager", {
+    sharedInstanceIfExists: () => lockScreenManager,
+    sharedInstance: () => lockScreenManager,
+  });
+
+  const controlCenterController = makeRemote("SBControlCenterController", {
+    isPresented: () => state.controlCenterOpen,
+    _isPresented: () => state.controlCenterOpen,
+    isShowing: () => state.controlCenterOpen,
+    isVisible: () => state.controlCenterOpen,
+  }, {});
+  registerClass("SBControlCenterController", {
+    sharedInstanceIfExists: () => controlCenterController,
+    sharedInstance: () => controlCenterController,
+  });
+
+  const keyboardFocusController = makeRemote("SBKeyboardFocusController", {
+    isKeyboardVisible: () => state.keyboardVisible,
+    keyboardVisible: () => state.keyboardVisible,
+    hasKeyboardFocus: () => state.keyboardVisible,
+  }, {});
+  registerClass("SBKeyboardFocusController", {
+    sharedInstanceIfExists: () => keyboardFocusController,
+    sharedInstance: () => keyboardFocusController,
   });
 
   // ---- Legacy SBUIController (optional) -------------------------------------------------------
@@ -441,6 +486,10 @@ export function createHarness(options = {}) {
     },
     setForeground(bundleID) { state.fgBundleID = bundleID; },
     setSwitcherOpen(open) { state.switcherOpen = open; },
+    setLocked(locked) { state.locked = !!locked; },
+    setControlCenterOpen(open) { state.controlCenterOpen = !!open; },
+    setKeyboardVisible(visible) { state.keyboardVisible = !!visible; },
+    setModalSheetOpen(open) { state.modalSheetOpen = !!open; },
     setSelectorEnabled(sel, enabled) { state.selectorEnabled[sel] = enabled; },
     setClassEnabled(name, enabled) { state.classesEnabled[name] = enabled; },
     resizeScene, useScene, currentScene,

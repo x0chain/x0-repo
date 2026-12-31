@@ -1,4 +1,4 @@
-// gesturesxxvii v0.1.0-alpha
+// gesturesxxvii v0.1.1-alpha
 // Android-style edge swipe gestures for jinsb on iOS 27.0-27.2.1.
 //
 // What this script is
@@ -39,7 +39,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.1.0-alpha";
+  var VERSION = "0.1.1-alpha";
 
   // scripts/package.py prepends `var __X0_SAFE_MODE__ = true;` to the built package when the
   // SAFE_MODE kill-switch file is present. A SAFE_MODE build detects and shows the indicator
@@ -61,8 +61,17 @@
 
   var PILL_W = 30;
   var PILL_H = 42;
+  var PILL_MIN = 16;               // smallest pill side after clamping to a tiny display
+  var PILL_EDGE_INSET = 4;         // keep the pill clear of the physical display edge
   var ARROW_LEFT_EDGE = "\u2192";  // finger travels right (inward) from the left edge
   var ARROW_RIGHT_EDGE = "\u2190"; // finger travels left (inward) from the right edge
+
+  // Fallback safe-area insets for notched / Dynamic Island iPhones when SpringBoard's window
+  // does not expose usable insets through the jinsb bridge (for example arm64e builds where
+  // safeAreaInsets comes back as a zero struct). Real reported insets always take priority.
+  var PHONE_FALLBACK_TOP_PORTRAIT = 59;
+  var PHONE_FALLBACK_BOTTOM_PORTRAIT = 34;
+  var PHONE_FALLBACK_BOTTOM_LANDSCAPE = 21;
 
   var ACTION_BY_LABEL = {
     "Smart back": "back",
@@ -140,6 +149,51 @@
       app = sb ? opt(sb, "sharedApplication") : null;
     }
     return isProxy(app) ? app : null;
+  }
+
+  function sharedProxy(className, selectors) {
+    var c = getClass(className);
+    if (!c) return null;
+    for (var i = 0; i < selectors.length; i++) {
+      if (!selectorOK(c, selectors[i])) continue;
+      try {
+        var v = c.call(selectors[i]);
+        if (isProxy(v)) return v;
+      } catch (e) {
+        dbg("shared " + className + "." + selectors[i] + " failed: " + errText(e));
+      }
+    }
+    return null;
+  }
+
+  // Returns true only when a guarded selector actually answers true; missing selectors, nil
+  // receivers and exceptions are treated as "not in that state".
+  function anyBool(obj, selectors) {
+    if (!isProxy(obj)) return false;
+    for (var i = 0; i < selectors.length; i++) {
+      var sel = selectors[i];
+      if (!selectorOK(obj, sel)) continue;
+      try {
+        var v = obj.call(sel);
+        if (v === true || v === 1) return true;
+      } catch (e) {
+        dbg("guard selector " + sel + " failed: " + errText(e));
+      }
+    }
+    return false;
+  }
+
+  function anyString(obj, selectors) {
+    if (!isProxy(obj)) return "";
+    for (var i = 0; i < selectors.length; i++) {
+      var sel = selectors[i];
+      if (!selectorOK(obj, sel)) continue;
+      try {
+        var v = obj.call(sel);
+        if (typeof v === "string" && v.length) return v;
+      } catch (e) { /* description is diagnostic only */ }
+    }
+    return "";
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -281,14 +335,85 @@
     return { known: false, bundleID: null, how: "unavailable" };
   }
 
+  // Contexts where an edge gesture would be an accidental trigger or would steal a system
+  // gesture: lock screen, Control Center, a presented modal/alert sheet, and active keyboard /
+  // text entry. Every lookup is optional and guarded (respondsToSelector + try/catch).
+  function isFolderPresentation(vc) {
+    if (!isProxy(vc)) return false;
+    if (anyBool(vc, ["isFolderController", "_isFolderController"])) return true;
+    var desc = anyString(vc, ["description"]);
+    if (desc && /folder/i.test(desc)) return true;
+    var names = ["SBFolderController", "SBFolderViewController", "SBIconFolderViewController"];
+    for (var i = 0; i < names.length; i++) {
+      var c = getClass(names[i]);
+      if (!c || !selectorOK(vc, "isKindOfClass:")) continue;
+      try {
+        if (vc.call("isKindOfClass:", c)) return true;
+      } catch (e) { /* ignore */ }
+    }
+    return false;
+  }
+
+  function springBoardPresentedModal(app) {
+    if (!isProxy(app)) return false;
+    var kw = opt(app, "keyWindow");
+    var root = kw ? opt(kw, "rootViewController") : null;
+    var pres = root ? opt(root, "presentedViewController") : null;
+    if (!isProxy(pres)) return false;
+    if (isFolderPresentation(pres)) return false; // folders are allowed shell contexts
+    return true;
+  }
+
+  function guardContext() {
+    var app = springBoardApp();
+
+    var lock = sharedProxy("SBLockScreenManager", ["sharedInstanceIfExists", "sharedInstance"]);
+    if (anyBool(lock, ["isLockScreenShowing", "isUILocked", "isLocked"])) {
+      return { kind: "lock-screen", reason: "lock screen" };
+    }
+    if (anyBool(app, ["isLockScreenShowing", "lockScreenShowing", "isUILocked", "isLocked"])) {
+      return { kind: "lock-screen", reason: "lock screen" };
+    }
+
+    var cc = sharedProxy("SBControlCenterController", ["sharedInstanceIfExists", "sharedInstance"]);
+    if (anyBool(cc, ["isPresented", "_isPresented", "isShowing", "isVisible"])) {
+      return { kind: "control-center", reason: "Control Center" };
+    }
+    if (anyBool(app, ["isControlCenterVisible", "_isControlCenterVisible", "isControlCenterPresented"])) {
+      return { kind: "control-center", reason: "Control Center" };
+    }
+
+    var kf = sharedProxy("SBKeyboardFocusController", ["sharedInstanceIfExists", "sharedInstance"]);
+    if (anyBool(kf, ["isKeyboardVisible", "keyboardVisible", "hasKeyboardFocus"])) {
+      return { kind: "keyboard", reason: "keyboard / text entry" };
+    }
+    if (anyBool(app, ["_isKeyboardVisible", "isKeyboardVisible", "keyboardVisible"])) {
+      return { kind: "keyboard", reason: "keyboard / text entry" };
+    }
+
+    if (anyBool(app, ["isShowingModalSheet", "_isShowingModalSheet", "hasPresentedModalSheet"]) ||
+        springBoardPresentedModal(app)) {
+      return { kind: "modal", reason: "modal sheet" };
+    }
+    return null;
+  }
+
   // gate values:
-  //   "shell"   SpringBoard surface (home screen, switcher, lock screen, ...) or detector unavailable
+  //   "shell"   SpringBoard surface (home screen, folders, switcher, ...) or detector unavailable
   //   "allow"   foreground app, app-bridge allows acting
   //   "deny"    foreground app on a deny list: indicator yes, action never
   //   "observe" app-bridge mode is Observe only (or action-level observe is handled separately)
   //   "inert"   not eligible: excluded / not allow-listed / bridge Off: no indicator, no action
   //   "safe"    Safe mode: detect + indicator only on any surface
+  //   "guarded" system UI (lock screen, Control Center, modal sheet, keyboard): ignore the gesture
   function classifyGesture() {
+    var guard = guardContext();
+    if (guard) {
+      return {
+        eligible: false, surface: "guarded", bundleID: null, gate: "guarded",
+        reason: "guarded context: " + guard.reason
+      };
+    }
     var det = foregroundApp();
     var bundleID = det.bundleID;
     var surface, gate, reason, eligible = true;
@@ -467,33 +592,94 @@
     return t === TAG_LEFT || t === TAG_RIGHT || t === TAG_INDICATOR;
   }
 
+  function finitePositive(n) {
+    n = Number(n);
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function readSafeArea(obj) {
+    var ins = opt(obj, "safeAreaInsets");
+    var top = 0, bottom = 0;
+    if (!ins) return { top: 0, bottom: 0 };
+    if (typeof ins.length === "number" && ins.length >= 3) {
+      top = finitePositive(ins[0]);
+      bottom = finitePositive(ins[2]);
+    } else if (typeof ins === "object") {
+      // Some bridge builds expose UIEdgeInsets as a named struct instead of a 4-array.
+      top = finitePositive(ins.top);
+      bottom = finitePositive(ins.bottom);
+    }
+    return { top: top, bottom: bottom };
+  }
+
+  function isPhoneLike(w, h) {
+    var dev = (typeof device === "object" && device) ? device : {};
+    if (dev.duo) return false;
+    var model = typeof dev.model === "string" ? dev.model : "";
+    if (model) return /^iPhone/i.test(model);
+    return Math.min(w, h) <= 440;
+  }
+
+  function applySafeAreaFallback(result) {
+    if (!result) return result;
+    var landscape = result.w > result.h;
+    // Only fill in zero/missing insets on phone-like displays; an explicit non-zero value from
+    // SpringBoard always wins. On Dynamic Island iPhones the portrait top inset is ~59-62 pt
+    // and the home indicator inset is ~34 pt (21 pt in landscape).
+    if (isPhoneLike(result.w, result.h)) {
+      if (result.safeTop <= 0 && !landscape) result.safeTop = PHONE_FALLBACK_TOP_PORTRAIT;
+      if (result.safeBottom <= 0) {
+        result.safeBottom = landscape ? PHONE_FALLBACK_BOTTOM_LANDSCAPE : PHONE_FALLBACK_BOTTOM_PORTRAIT;
+      }
+    }
+    // Never let a bogus huge inset collapse the strip area completely.
+    var cap = Math.max(0, result.h * 0.35);
+    result.safeTop = Math.min(result.safeTop, cap);
+    result.safeBottom = Math.min(result.safeBottom, cap);
+    return result;
+  }
+
   // The bounds of the active scene in its current interface orientation, taken from a
   // SpringBoard window that already lives in that scene (orientation-safe on both iPhones and
-  // the Duo's inner display). Also reads safe-area insets as minimum top/bottom margins.
+  // the Duo's inner display). Safe-area insets are aggregated (max) across all non-overlay
+  // windows because some SpringBoard background windows report zero insets.
   function sceneBounds(s) {
     var result = null;
+    var maxTop = 0, maxBottom = 0;
     var list = opt(s, "windows");
     if (list && typeof list.length === "number") {
       for (var i = 0; i < list.length; i++) {
         var w = list[i];
         if (!isProxy(w) || isOurWindow(w)) continue;
+        var ins = readSafeArea(w);
+        if (ins.top > maxTop) maxTop = ins.top;
+        if (ins.bottom > maxBottom) maxBottom = ins.bottom;
+        if (result) continue;
         var b = opt(w, "bounds");
-        if (!b || b.length !== 4 || !(b[2] > 0) || !(b[3] > 0)) continue;
-        var ins = opt(w, "safeAreaInsets");
-        var safeTop = ins && ins.length === 4 ? Math.max(0, Number(ins[0]) || 0) : 0;
-        var safeBottom = ins && ins.length === 4 ? Math.max(0, Number(ins[2]) || 0) : 0;
-        result = { x: b[0], y: b[1], w: b[2], h: b[3], safeTop: safeTop, safeBottom: safeBottom };
-        break;
+        if (!b || b.length !== 4 ||
+            !(finitePositive(b[2]) > 0) || !(finitePositive(b[3]) > 0)) continue;
+        result = {
+          x: Number(b[0]) || 0, y: Number(b[1]) || 0,
+          w: finitePositive(b[2]), h: finitePositive(b[3]),
+          safeTop: 0, safeBottom: 0
+        };
       }
     }
     if (!result) {
       var scr = opt(s, "screen");
       var sb = scr ? opt(scr, "bounds") : null;
-      if (sb && sb.length === 4 && sb[2] > 0 && sb[3] > 0) {
-        result = { x: sb[0], y: sb[1], w: sb[2], h: sb[3], safeTop: 0, safeBottom: 0 };
+      if (sb && sb.length === 4 && finitePositive(sb[2]) > 0 && finitePositive(sb[3]) > 0) {
+        result = {
+          x: Number(sb[0]) || 0, y: Number(sb[1]) || 0,
+          w: finitePositive(sb[2]), h: finitePositive(sb[3]),
+          safeTop: 0, safeBottom: 0
+        };
       }
     }
-    return result;
+    if (!result) return null;
+    if (maxTop > result.safeTop) result.safeTop = maxTop;
+    if (maxBottom > result.safeBottom) result.safeBottom = maxBottom;
+    return applySafeAreaFallback(result);
   }
 
   function attachWindowsToScene() {
@@ -569,6 +755,36 @@
     }
   }
 
+  function pillSize() {
+    var w = PILL_W, h = PILL_H;
+    if (geo) {
+      var maxW = Math.max(0, geo.w - PILL_EDGE_INSET * 2);
+      var maxH = Math.max(0, geo.h - PILL_EDGE_INSET * 2);
+      var scale = Math.min(1, maxW / PILL_W, maxH / PILL_H);
+      if (scale > 0 && scale < 1) {
+        w = Math.max(PILL_MIN, Math.round(PILL_W * scale));
+        h = Math.max(PILL_MIN, Math.round(PILL_H * scale));
+      }
+    }
+    return { w: w, h: h };
+  }
+
+  // A true capsule radius is half the *shorter* side. Using height/2 on a narrower frame made
+  // the corner arcs overlap and turned the pill into a pointed "American football" shape.
+  function pillCornerRadius(w, h) {
+    return Math.max(0, Math.min(w, h) / 2);
+  }
+
+  function setPillCornerRadius(w, h) {
+    if (!isProxy(pill)) return;
+    var layer = opt(pill, "layer");
+    if (layer && selectorOK(layer, "setCornerRadius:")) {
+      try { layer.call("setCornerRadius:", pillCornerRadius(w, h)); } catch (e) {
+        dbg("pill corner radius failed: " + errText(e));
+      }
+    }
+  }
+
   function ensureIndicator() {
     if (!isProxy(wins.indicator)) {
       wins.indicator = makeWindow("indicator", scene);
@@ -579,7 +795,8 @@
     if (!labelCls) return false;
     var label = null;
     try {
-      label = labelCls.call("alloc").call("initWithFrame:", [0, 0, PILL_W, PILL_H]);
+      var size = pillSize();
+      label = labelCls.call("alloc").call("initWithFrame:", [0, 0, size.w, size.h]);
       if (!isProxy(label)) return false;
       label.call("setText:", ARROW_LEFT_EDGE);
       label.call("setTextAlignment:", 1); // NSTextAlignmentCenter
@@ -592,12 +809,11 @@
       var font = fontCls ? opt(fontCls, "boldSystemFontOfSize:", 18) : null;
       if (font) label.call("setFont:", font);
       label.call("setClipsToBounds:", true);
-      var layer = opt(label, "layer");
-      if (layer) layer.call("setCornerRadius:", PILL_H / 2);
       label.call("setAlpha:", 0);
       label.call("setHidden:", true);
       wins.indicator.call("addSubview:", label);
       pill = label;
+      setPillCornerRadius(size.w, size.h);
     } catch (e) {
       logOnce("mk-pill", "could not create the indicator pill: " + errText(e));
       return false;
@@ -650,13 +866,27 @@
   // Indicator pill (passive window: userInteractionEnabled = NO, so it never takes touches)
   // ---------------------------------------------------------------------------------------------
 
+  function indicatorFrameFor(g) {
+    var size = pillSize();
+    var p = clamp(g.progress, 0, 1);
+    var slide = PILL_EDGE_INSET + Math.round(p * 14);
+    var minX = PILL_EDGE_INSET;
+    var maxX = Math.max(minX, geo.w - size.w - PILL_EDGE_INSET);
+    var x = g.side === "left" ? slide : (geo.w - slide - size.w);
+    x = clamp(x, minX, maxX);
+    var minY = PILL_EDGE_INSET;
+    var maxY = Math.max(minY, geo.h - size.h - PILL_EDGE_INSET);
+    var y = clamp(g.indicatorCY - size.h / 2, minY, maxY);
+    return { frame: [x, y, size.w, size.h], w: size.w, h: size.h };
+  }
+
   function renderIndicator(g) {
     if (!isProxy(pill) || !geo) return;
     var p = g.progress;
-    var slide = 4 + Math.round(p * 14);
-    var x = g.side === "left" ? slide : (geo.w - slide - PILL_W);
+    var layout = indicatorFrameFor(g);
     try {
-      pill.call("setFrame:", [x, g.indicatorCY - PILL_H / 2, PILL_W, PILL_H]);
+      pill.call("setFrame:", layout.frame);
+      setPillCornerRadius(layout.w, layout.h);
       pill.call("setAlpha:", 0.35 + 0.65 * p);
       pill.call("setHidden:", false);
       g.indicatorProgress = p;
@@ -670,9 +900,10 @@
     if (!ensureIndicator()) return;
     try {
       wins.indicator.call("setFrame:", windowFrame("indicator"));
-      var half = PILL_H / 2;
-      var lo = geo.top + half + 4;
-      var hi = geo.h - geo.bottom - half - 4;
+      var size = pillSize();
+      var half = size.h / 2;
+      var lo = geo.top + half + PILL_EDGE_INSET;
+      var hi = geo.h - geo.bottom - half - PILL_EDGE_INSET;
       g.indicatorCY = hi > lo ? clamp(geo.top + g.startY, lo, hi) : geo.h / 2;
       pill.call("setText:", g.side === "left" ? ARROW_LEFT_EDGE : ARROW_RIGHT_EDGE);
       g.indicatorProgress = -1;

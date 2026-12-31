@@ -5,12 +5,12 @@
   {
    "id": "com.x0.gesturesxxvii",
    "name": "gesturesxxvii",
-   "version": "0.1.0-alpha",
+   "version": "0.1.1-alpha",
    "author": "x0",
    "description": "Android-style left/right edge swipe gestures for iOS 27 (core-shell) with a gated, best-effort app-bridge.",
    "section": "Gestures",
-   "file": "packages/com.x0.gesturesxxvii-0.1.0-alpha.json",
-   "sha256": "65dfc4250789a7ce64c2bc9271722810b063f3239cc7ea7ffc8bb5d72566bbda",
+   "file": "packages/com.x0.gesturesxxvii-0.1.1-alpha.json",
+   "sha256": "491089a500a90ff80d88b6a6bb1ba7b74384464b5e301feaabb7d481d4db427a",
    "icon": "icons/com.x0.gesturesxxvii.png"
   }
  ],

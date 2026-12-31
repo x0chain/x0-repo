@@ -1,11 +1,11 @@
-# gesturesxxvii
+﻿# gesturesxxvii
 
-Android-style edge swipe gestures for [jinsb](../../README.md) on iOS 27.0–27.2.1.
+Android-style edge swipe gestures for [jinsb](../../README.md) on iOS 27.0вЂ“27.2.1.
 
 | | |
 |---|---|
 | ID | `com.x0.gesturesxxvii` |
-| Version | `0.1.0-alpha` |
+| Version | `0.1.1-alpha` |
 | Section | Gestures |
 | Devices | any (`only` is not set, so both regular iPhones and the two-display Duo) |
 | Files | `package.json`, `tweak.js`, `icon.png`, `checksums.txt`, `SAFE_MODE.md` |
@@ -28,7 +28,7 @@ The tweak has two parts, and it is important to know which one you are getting:
 
 | Part | When it applies | What is possible |
 |---|---|---|
-| **core-shell** | SpringBoard's own surfaces (home screen, app switcher, lock screen, …) | Full edge-pan detection, indicator and action. This is the reliable part. |
+| **core-shell** | SpringBoard's own surfaces (home screen, app switcher, lock screen, вЂ¦) | Full edge-pan detection, indicator and action. This is the reliable part. |
 | **app-bridge** | A foreground app is detected | Detection, indicator and gating only. The action is a **SpringBoard-level fallback** (dismiss the app switcher and/or ask SpringBoard to go home). It cannot pop a view controller inside the app. |
 
 ### Why the app-bridge cannot do a real in-app back
@@ -57,7 +57,7 @@ If you want a guarantee that gestures only ever work on SpringBoard surfaces, se
    background, tagged `0x67783237` / `0x67783238`) sit at the left and right screen edge of the
    active SpringBoard scene, between the top and bottom margins.
 2. `-[UIWindow sendEvent:]` is hooked once. Events for the two tagged strips are read for their
-   single touch (`allTouches` → `phase` → `locationInView:nil`); every event, including ours, is
+   single touch (`allTouches` в†’ `phase` в†’ `locationInView:nil`); every event, including ours, is
    passed to the original implementation. Events for any other window go straight through.
 3. A pan state machine tracks inward distance `dx`, vertical drift `dy`, progress
    `dx / trigger_distance` and a smoothed inward velocity. It aborts on:
@@ -67,28 +67,37 @@ If you want a guarantee that gestures only ever work on SpringBoard surfaces, se
    - a display geometry change mid-gesture,
    - a 12 s watchdog.
 4. A full-screen, non-interactive indicator window (`windowLevel` 1100,
-   `userInteractionEnabled = NO`, tagged `0x67783239`) holds one pill `UILabel` (30×42 pt,
-   rounded, white bold arrow, blue background). Its alpha fades from 0.35 to 1.0 and it slides
-   4–18 pt inward with progress. The arrow points `→` from the left edge and `←` from the right.
-5. On release the gesture commits if `progress ≥ 0.55`, or if `progress ≥ 0.30` and the inward
+   `userInteractionEnabled = NO`, tagged `0x67783239`) holds one pill `UILabel` (30Г—42 pt,
+   uniform capsule with `cornerRadius = min(width, height) / 2`, white bold arrow, blue
+   background). Its alpha fades from 0.35 to 1.0 and it slides 4вЂ“18 pt inward with progress.
+   The frame is clamped inside the scene and scaled uniformly on very small displays; the arrow
+   points `в†’` from the left edge and `в†ђ` from the right.
+5. Edge gestures are ignored in guarded system contexts: lock screen, Control Center, presented
+   modal/alert sheets, and active keyboard/text entry. The check runs at touch-down and again at
+   commit using guarded optional selectors only.
+6. On release the gesture commits if `progress в‰Ґ 0.55`, or if `progress в‰Ґ 0.30` and the inward
    velocity is at least `fling_velocity`.
-6. A 1 s maintenance timer refreshes geometry (rotation, resize, scene switch), re-attaches the
+7. A 1 s maintenance timer refreshes geometry (rotation, resize, scene switch), re-attaches the
    overlay windows to the active scene if it changed, and runs the watchdog.
 
 Only the active SpringBoard scene is covered. If the active scene cannot be found, or the hook
 cannot be installed, or the strip windows cannot be created, **no overlay windows are left
-behind** — there is never an invisible strip that swallows touches without the tweak running.
+behind** вЂ” there is never an invisible strip that swallows touches without the tweak running.
 
 ### Geometry
 
-- Scene: `UIApplication.sharedApplication().windowSceneManager()` →
+- Scene: `UIApplication.sharedApplication().windowSceneManager()` в†’
   `activeDisplayWindowScene`, then `embeddedDisplayWindowScene`, then `keyWindow.windowScene`.
   This is the same lookup jinsb's MilkyWay tweak uses.
 - Bounds: the first window in `scene.windows` that is not one of ours (the approach DuoMirror
   uses on iOS 27), falling back to `scene.screen.bounds`.
-- Top margin: `max(top_margin, window.safeAreaInsets.top)`. Bottom margin:
-  `max(bottom_margin, window.safeAreaInsets.bottom)`. Margins are capped so a short landscape
-  display still leaves a usable strip.
+- Safe-area insets are the maximum reported across all non-overlay scene windows (not just the
+  first, whose `safeAreaInsets` can be zero on some SpringBoard background windows). Both
+  4-element arrays and named `{top, bottom}` structs are accepted. If a phone-like display
+  reports zero/missing insets, conservative Dynamic Island / home-indicator fallbacks apply
+  (portrait 59/34 pt, landscape 0/21 pt); real reported insets always win.
+- Top margin: `max(top_margin, safeAreaTop)`. Bottom margin: `max(bottom_margin, safeAreaBottom)`.
+  Margins are capped so a short landscape display still leaves a usable strip.
 - A strip whose edge is off, or all strips when the tweak is off, are hidden (not destroyed).
 - When the active scene changes (for example switching displays on the Duo), the same window
   objects are moved with `setWindowScene:` instead of being recreated. `whenGone` is registered
@@ -106,12 +115,12 @@ Changes are applied live (`onPrefs`, debounced by jinsb); nothing requires a res
 | `gesture_action` | choice | `Smart back` | `Smart back`, `Home (best-effort)`, `Observe only` | What runs when a gesture commits. |
 | `left_edge` | switch | on | | Enable the left strip. |
 | `right_edge` | switch | on | | Enable the right strip. |
-| `edge_width` | slider | 16 | 8–40, step 2 | Strip width in points (clamped to 6–48 in the script for safety). |
-| `top_margin` | slider | 64 | 24–140, step 4 | Minimum distance from the top; never less than the safe-area inset. |
-| `bottom_margin` | slider | 32 | 12–100, step 4 | Minimum distance from the bottom; never less than the safe-area inset. |
-| `dead_zone` | slider | 48 | 16–120, step 4 | Vertical drift that cancels a gesture. |
-| `trigger_distance` | slider | 72 | 24–200, step 4 | Inward distance that means 100% progress. |
-| `fling_velocity` | slider | 800 | 200–2000, step 50 | Inward speed (pt/s) that allows an early commit from 30% progress. |
+| `edge_width` | slider | 16 | 8вЂ“40, step 2 | Strip width in points (clamped to 6вЂ“48 in the script for safety). |
+| `top_margin` | slider | 64 | 24вЂ“140, step 4 | Minimum distance from the top; never less than the safe-area inset. |
+| `bottom_margin` | slider | 32 | 12вЂ“100, step 4 | Minimum distance from the bottom; never less than the safe-area inset. |
+| `dead_zone` | slider | 48 | 16вЂ“120, step 4 | Vertical drift that cancels a gesture. |
+| `trigger_distance` | slider | 72 | 24вЂ“200, step 4 | Inward distance that means 100% progress. |
+| `fling_velocity` | slider | 800 | 200вЂ“2000, step 50 | Inward speed (pt/s) that allows an early commit from 30% progress. |
 | `show_indicator` | switch | on | | Show the edge pill. Turning it off mid-gesture hides it; gestures keep working. |
 | `bridge_mode` | choice | `All apps except exclusions` | `All apps except exclusions`, `Allow list only`, `Observe only`, `Off` | Foreground-app policy (see below). |
 | `bridge_allow` | text | *(empty)* | | Bundle IDs allowed when `bridge_mode` is `Allow list only`. |
@@ -128,15 +137,19 @@ denied bundle ID (it means "SpringBoard surface" anyway).
 For a gesture that starts on an enabled strip, the foreground app is classified once, at touch
 down:
 
-1. No foreground app (SpringBoard surface) → **shell**: indicator + action.
-2. Foreground-app detection unavailable on this build → **shell** with a one-time warning.
-3. `safe_mode` → **safe**: indicator only, never acts (applies to every surface).
-4. `bridge_mode = Off` → **inert**: no indicator, no action.
-5. Bundle matches `bridge_exclude` → **inert**.
-6. `bridge_mode = Allow list only` and bundle is not in `bridge_allow` → **inert**.
-7. `bridge_mode = Observe only` → **observe**: indicator, no action.
-8. Bundle matches `bridge_deny` (or `com.apple.springboard`) → **deny**: indicator, no action.
-9. Otherwise → **allow**: indicator + SpringBoard-level fallback action.
+1. Lock screen / Control Center / presented modal sheet / keyboard text entry в†’ **guarded**:
+   gesture ignored (no indicator, no action).
+2. No foreground app (SpringBoard surface, including home screen and folders) в†’ **shell**:
+   indicator + action.
+3. Foreground-app detection unavailable on this build в†’ **shell** with a one-time warning.
+4. `safe_mode` в†’ **safe**: indicator only, never acts (applies to every surface except guarded
+   system contexts).
+5. `bridge_mode = Off` в†’ **inert**: no indicator, no action.
+6. Bundle matches `bridge_exclude` в†’ **inert**.
+7. `bridge_mode = Allow list only` and bundle is not in `bridge_allow` в†’ **inert**.
+8. `bridge_mode = Observe only` в†’ **observe**: indicator, no action.
+9. Bundle matches `bridge_deny` (or `com.apple.springboard`) в†’ **deny**: indicator, no action.
+10. Otherwise в†’ **allow**: indicator + SpringBoard-level fallback action.
 
 A gesture is also re-checked at commit time: if the tweak was disabled, the edge was turned off,
 or Safe mode is on by then, the action is skipped.
@@ -152,12 +165,12 @@ Primary chain (the replacement Apple's iOS 27 headers point at):
 
 ```
 +[SBMainSwitcherControllerCoordinator _shim_activeSwitcherController]
-  (fallback: +sharedInstanceIfExists → -_activeDisplaySwitcherController)
-  → -[SBSwitcherController layoutStatePrimaryElement]
-  → -[SBLayoutElement workspaceEntity]
-  → -[SBWorkspaceEntity applicationSceneEntity]
-  → -[SBApplicationSceneEntity application]
-  → -[SBApplication bundleIdentifier]
+  (fallback: +sharedInstanceIfExists в†’ -_activeDisplaySwitcherController)
+  в†’ -[SBSwitcherController layoutStatePrimaryElement]
+  в†’ -[SBLayoutElement workspaceEntity]
+  в†’ -[SBWorkspaceEntity applicationSceneEntity]
+  в†’ -[SBApplicationSceneEntity application]
+  в†’ -[SBApplication bundleIdentifier]
 ```
 
 Fallback: `SpringBoard._accessibilityFrontMostApplication` (deprecated in iOS 27, still used
@@ -190,7 +203,7 @@ where it was a no-op while the device was auto-locked / in always-on display and
 waking. Automatic actions that need an unlocked, awake SpringBoard are therefore best-effort.
 A quick way to tell whether the Home simulation works on your device is to set
 `gesture_action` to `Home (best-effort)`, try a gesture on the home screen while the device is
-awake, and watch the `[gesturesxxvii] action=…` log line.
+awake, and watch the `[gesturesxxvii] action=вЂ¦` log line.
 
 ## Safety
 
@@ -233,20 +246,21 @@ awake, and watch the `[gesturesxxvii] action=…` log line.
   choice).
 - **Only the active scene is covered.** External displays / the inactive Duo display are not.
 - **LiveContainer**: jinsb itself does not work in LiveContainer, so neither does this tweak.
-- **Alpha versioning**: `0.1.0-alpha` is the first cut. Settings names, selector lists and
+- **Alpha versioning**: `0.1.1-alpha` is the first cut. Settings names, selector lists and
   commit thresholds may change in later versions.
 
 ## Verification
 
 What has been verified in this repository:
 
-- **Mock bridge tests** (`tests/run_tweak_tests.mjs`, 22 tests): overlay creation, levels, tags,
+- **Mock bridge tests** (`tests/run_tweak_tests.mjs`, 27 tests): overlay creation, levels, tags,
   frames, deadman registration, hook-failure path, commit by distance, cancel, fling commit and
   threshold boundary, dead zone, edge-back cancel, mirrored right edge, preference clamping,
   master switch and jinsb switch teardown/re-enable, indicator pref, all app-bridge gates and
   list wildcards, safe mode, SAFE_MODE packaging flag, Smart back / Home / switcher paths, home
   fallback chain, legacy detection and unknown-detector safety, multi-touch, system cancel,
-  watchdog, pass-through for foreign windows, deadman and geometry/rotation/scene changes.
+  watchdog, pass-through for foreign windows, deadman, geometry/rotation/scene changes, capsule
+  radius/frame clamping, safe-area fallback/aggregation, and guarded-context routing.
 - **Repository checks**: package schema, checksums, built `source/` byte-for-byte sync with
   `scripts/package.py` (which mirrors jinsb's `make_source.py` output format), archive
   determinism.
@@ -255,24 +269,27 @@ What has **not** been verified and needs a real device with jinsb:
 
 - Hook installation on `-[UIWindow sendEvent:]` in a live SpringBoard, and touch delivery to the
   strip windows over the home screen, an app and the app switcher.
-- Foreground detection chain on iOS 27.0–27.2.1.
+- Foreground detection chain on iOS 27.0вЂ“27.2.1.
 - Whether any Home fallback selector actually returns to the home screen on your build/state.
 - Indicator appearance (font, pill position in landscape, safe-area margins on a Duo).
 - Interaction with system edge gestures and AssistiveTouch.
+- Guard selector names on iOS 27.0.1 (lock screen, Control Center, modal sheet, keyboard) and
+  whether SpringBoard exposes them through jinsb on arm64e; every probe is optional and fails
+  open, so report any missed guard context with a screenshot/log export.
 
 `docs/verification-matrix.md` tracks each item with its status.
 
 ## Installing
 
 From a jinsb source that lists this package (see the repository README for the URL), or by
-installing `source/packages/com.x0.gesturesxxvii-0.1.0-alpha.json` directly if your jinsb build
+installing `source/packages/com.x0.gesturesxxvii-0.1.1-alpha.json` directly if your jinsb build
 accepts a package file URL. The package id is `com.x0.gesturesxxvii`.
 
 After installing, open the tweak's settings in jinsb to tune thresholds, then try a slow drag
 from the left edge on the home screen. Log lines look like:
 
 ```
-[gesturesxxvii] v0.1.0-alpha starting (iPhone17,1, iOS 27.1)
+[gesturesxxvii] v0.1.1-alpha starting (iPhone17,1, iOS 27.1)
 [gesturesxxvii] ready: left=on right=on width=16pt action=back bridge=all
 [gesturesxxvii] gesture start: edge=left, surface=SpringBoard
 [gesturesxxvii] gesture end: edge=left progress=0.61 avgVx=310pt/s flingVx=310pt/s -> commit
@@ -284,9 +301,9 @@ Set `verbose_log` for extra debug lines.
 
 ## Files
 
-- `package.json` — jinsb package metadata and the `prefs` schema.
-- `tweak.js` — the script.
-- `icon.png` — 180×180 package icon.
-- `checksums.txt` — SHA-256 of the files above plus this README and `CHANGELOG.md`.
-- `CHANGELOG.md` — release history.
-- `SAFE_MODE.md` — how the kill switch works. (`SAFE_MODE` itself is absent unless you create it.)
+- `package.json` вЂ” jinsb package metadata and the `prefs` schema.
+- `tweak.js` вЂ” the script.
+- `icon.png` вЂ” 180Г—180 package icon.
+- `checksums.txt` вЂ” SHA-256 of the files above plus this README and `CHANGELOG.md`.
+- `CHANGELOG.md` вЂ” release history.
+- `SAFE_MODE.md` вЂ” how the kill switch works. (`SAFE_MODE` itself is absent unless you create it.)
