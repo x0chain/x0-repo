@@ -1,6 +1,6 @@
 ﻿# x0 repo
 
-A [jinsb](https://github.com/34306/jinsb) tweak source for iOS 27.0вЂ“27.2.1, plus the tooling
+A [jinsb](https://github.com/34306/jinsb) tweak source for iOS 27.0.1-27.2.1, plus the tooling
 that keeps it honest: schema validation, deterministic packaging, checksums, archive
 verification and CI.
 
