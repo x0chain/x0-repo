@@ -1,0 +1,5 @@
+# Keep text files byte-identical on every platform so checksums and the built
+# source/ folder do not drift between Windows, macOS and CI.
+* text=auto eol=lf
+*.png binary
+*.tar.gz binary

@@ -1,0 +1,18 @@
+{
+ "name": "x0 repo",
+ "description": "Tweaks for jinsb on iOS 27 by x0. Source layout follows the jinsb source template.",
+ "packages": [
+  {
+   "id": "com.x0.gesturesxxvii",
+   "name": "gesturesxxvii",
+   "version": "0.1.0-alpha",
+   "author": "x0",
+   "description": "Android-style left/right edge swipe gestures for iOS 27 (core-shell) with a gated, best-effort app-bridge.",
+   "section": "Gestures",
+   "file": "packages/com.x0.gesturesxxvii-0.1.0-alpha.json",
+   "sha256": "65dfc4250789a7ce64c2bc9271722810b063f3239cc7ea7ffc8bb5d72566bbda",
+   "icon": "icons/com.x0.gesturesxxvii.png"
+  }
+ ],
+ "icon": "icon.png"
+}

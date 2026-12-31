@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Resolve the tag
+        id: tag
+        run: echo "name=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+
+      - name: Checksums are current
+        run: python scripts/checksums.py --check
+
+      - name: Validate inputs, source/ sync and that the tag matches a tweak version
+        run: python scripts/validate.py --tag "${{ steps.tag.outputs.name }}"
+
+      - name: Rebuild source/ and dist/
+        run: python scripts/package.py
+
+      - name: Rebuilt source/ matches the committed source/
+        run: git diff --exit-code -- source/
+
+      - name: Validate built source/ against the tag
+        run: python scripts/validate.py --tag "${{ steps.tag.outputs.name }}"
+
+      - name: Verify release archives, manifest and SHA256SUMS
+        run: python scripts/verify_archives.py
+
+      - name: Tweak logic tests (mock jinsb bridge)
+        run: node tests/run_tweak_tests.mjs
+
+      - name: Repository tooling tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Build release notes
+        run: |
+          python scripts/release_notes.py "$TAG" \
+            --source-url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/source/"
+        env:
+          TAG: ${{ steps.tag.outputs.name }}
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.tag.outputs.name }}
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/manifest.json
+            dist/RELEASE_NOTES.md
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          TITLE="$(head -n 1 dist/RELEASE_NOTES.md | sed 's/^# //')"
+          gh release create "$TAG" \
+            dist/*.tar.gz \
+            dist/SHA256SUMS \
+            dist/manifest.json \
+            dist/RELEASE_NOTES.md \
+            --verify-tag \
+            --title "$TITLE" \
+            --notes-file dist/RELEASE_NOTES.md

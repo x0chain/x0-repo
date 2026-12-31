@@ -1,0 +1,33 @@
+{
+  "id": "com.x0.gesturesxxvii",
+  "name": "gesturesxxvii",
+  "version": "0.1.0-alpha",
+  "author": "x0",
+  "section": "Gestures",
+  "description": "Android-style left/right edge swipe gestures for iOS 27 (core-shell) with a gated, best-effort app-bridge.",
+  "prefs": [
+    { "key": "enabled", "title": "Enable gesturesxxvii", "kind": "switch", "default": true },
+    { "key": "safe_mode", "title": "Safe mode (detect + indicator only, never act)", "kind": "switch", "default": false },
+
+    { "kind": "note", "title": "Gesture \u2014 pull inward from an edge. Release past the trigger distance, or flick past the fling speed after 30%." },
+    { "key": "gesture_action", "title": "Action when a gesture commits", "kind": "choice", "default": "Smart back", "options": ["Smart back", "Home (best-effort)", "Observe only"] },
+    { "key": "left_edge", "title": "Left edge", "kind": "switch", "default": true },
+    { "key": "right_edge", "title": "Right edge", "kind": "switch", "default": true },
+    { "key": "edge_width", "title": "Touch strip width (pt)", "kind": "slider", "default": 16, "min": 8, "max": 40, "step": 2 },
+    { "key": "top_margin", "title": "Top margin (pt, never less than the safe area)", "kind": "slider", "default": 64, "min": 24, "max": 140, "step": 4 },
+    { "key": "bottom_margin", "title": "Bottom margin (pt, never less than the safe area)", "kind": "slider", "default": 32, "min": 12, "max": 100, "step": 4 },
+    { "key": "dead_zone", "title": "Vertical dead zone (pt)", "kind": "slider", "default": 48, "min": 16, "max": 120, "step": 4 },
+    { "key": "trigger_distance", "title": "Commit distance (pt)", "kind": "slider", "default": 72, "min": 24, "max": 200, "step": 4 },
+    { "key": "fling_velocity", "title": "Fling speed for early commit (pt/s)", "kind": "slider", "default": 800, "min": 200, "max": 2000, "step": 50 },
+    { "key": "show_indicator", "title": "Show edge pill indicator while swiping", "kind": "switch", "default": true },
+
+    { "kind": "note", "title": "App bridge \u2014 jinsb script tweaks cannot pop screens inside another app. In a foreground app the action is a SpringBoard-level fallback only (dismiss switcher / simulated Home). Lists accept comma- or space-separated bundle IDs; a trailing * matches a prefix; case-insensitive." },
+    { "key": "bridge_mode", "title": "In foreground apps", "kind": "choice", "default": "All apps except exclusions", "options": ["All apps except exclusions", "Allow list only", "Observe only", "Off"] },
+    { "key": "bridge_allow", "title": "Allow list", "kind": "text", "default": "" },
+    { "key": "bridge_deny", "title": "Deny list (indicator only, never act)", "kind": "text", "default": "com.apple.springboard, com.apple.Preferences" },
+    { "key": "bridge_exclude", "title": "Exclusion list (ignore gestures completely, no indicator)", "kind": "text", "default": "" },
+
+    { "kind": "note", "title": "Diagnostics \u2014 logs go to jinsb's log as [gesturesxxvii] lines. A respring or jinsb restart reloads this package; installed files persist." },
+    { "key": "verbose_log", "title": "Verbose debug logging", "kind": "switch", "default": false }
+  ]
+}

@@ -1,0 +1,14 @@
+# Build artifacts that are not published as part of the source tree
+/dist/
+/public/
+node_modules/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+*.swp

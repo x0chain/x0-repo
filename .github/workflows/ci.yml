@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Checksums are current
+        run: python scripts/checksums.py --check
+
+      - name: Inputs validate (schema, prefs, JS syntax, icons, checksums)
+        run: python scripts/validate.py --no-built
+
+      - name: Committed source/ is in sync
+        run: python scripts/package.py --check
+
+      - name: Rebuild source/ and dist/ from scratch
+        run: python scripts/package.py
+
+      - name: Rebuilt source/ matches the committed source/
+        run: git diff --exit-code -- source/
+
+      - name: Validate built source/
+        run: python scripts/validate.py
+
+      - name: Verify release archives, manifest and SHA256SUMS
+        run: python scripts/verify_archives.py
+
+      - name: Tweak logic tests (mock jinsb bridge)
+        run: node tests/run_tweak_tests.mjs
+
+      - name: Repository tooling tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: SAFE_MODE kill-switch build path (scratch copy)
+        run: |
+          tmp="$(mktemp -d)"
+          cp -r source.json assets tweaks scripts "$tmp/"
+          rm -f "$tmp"/tweaks/*/SAFE_MODE
+          : > "$tmp/tweaks/gesturesxxvii/SAFE_MODE"
+          (cd "$tmp" && python scripts/package.py --no-dist)
+          python scripts/ci_check_safe_mode.py "$tmp"
